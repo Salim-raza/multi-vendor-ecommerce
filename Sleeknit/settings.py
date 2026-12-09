@@ -128,10 +128,10 @@ DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
         'NAME': config('DB_NAME'),
-        'USER': config('DB_USER'),  # Use your PostgreSQL username
+        'USER': config('DB_USER'),  
         'PASSWORD': config('DB_PASSWORD'),
-        'HOST': config('DB_HOST'),  # Use 'db' or service name if using Docker
-        'PORT': config('DB_PORT'),       # Default PostgreSQL port
+        'HOST': config('DB_HOST'), 
+        'PORT': config('DB_PORT'),      
     }
 }
 
@@ -153,3 +153,11 @@ SPECTACULAR_SETTINGS = {
 
     "COMPONENT_SPLIT_REQUEST": True,
 }
+
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = "smtp.gmail.com"
+EMAIL_PORT = 587
+EMAIL_USE_TLS = config('EMAIL_USE_TLS', default=True)
+EMAIL_HOST_USER = config('EMAIL_HOST_USER')
+EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD')
+

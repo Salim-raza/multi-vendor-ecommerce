@@ -1,9 +1,9 @@
 from django.contrib.auth.models import (AbstractBaseUser, PermissionsMixin)
+from phonenumber_field.modelfields import PhoneNumberField
 from .usermanager import CustomUserManager
 from django.conf import settings
 from django.db import models
 import uuid
-
 
 
 class CustomUser(AbstractBaseUser, PermissionsMixin):
@@ -19,10 +19,6 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
         BLOCKED = "BLOCKED", "Blocked"
         DELETED = "DELETED", "Deleted"
 
-    class CommunicationPreference(models.TextChoices):
-        EMAIL = "EMAIL", "Email"
-        PHONE = "PHONE", "Phone"
-
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     full_name = models.CharField(
         max_length=150,
@@ -30,8 +26,8 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
     )
     username = models.CharField(max_length=50, unique=True)
     email = models.EmailField(unique=True)
-    phone = models.CharField(max_length=20, unique=True, null=True, blank=True)
-
+    password = models.CharField(max_length=128)
+    phone = PhoneNumberField(region='BD', unique=True, null=True, blank=True)
     role = models.CharField(
         max_length=20,
         choices=Role.choices,
@@ -42,24 +38,12 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
         choices=Status.choices,
         default=Status.PENDING_VERIFICATION,
     )
-
-    avatar_url = models.URLField(max_length=500, blank=True, default="")
     address = models.CharField(max_length=500, blank=True, default="")
-    lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
-    lng = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     bio = models.TextField(blank=True, default="")
-    communication_pref = models.CharField(
-        max_length=10,
-        choices=CommunicationPreference.choices,
-        default=CommunicationPreference.EMAIL,
-    )
     referral_code = models.CharField(max_length=32, unique=True, null=True, blank=True)
-    device_token = models.CharField(max_length=255, blank=True, default="")
-
     agreed_to_terms = models.BooleanField(default=False)
     is_email_verified = models.BooleanField(default=False)
-
-    is_active = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=False)
     is_staff = models.BooleanField(default=False)
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -77,3 +61,26 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
     def __str__(self) -> str:
         return f"{self.username} ({self.email})"
 
+
+
+class OTP(models.Model):
+    PURPOSE_CHOICES = [
+        ("EMAIL_VERIFICATION", "Email Verification"),
+        ("PASSWORD_RESET", "Password Reset"),   
+    ]
+    
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    code = models.CharField(max_length=6)
+    purpose = models.CharField(max_length=20, choices=PURPOSE_CHOICES)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    is_used = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "otps"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        status_label = "used" if self.is_used else "active"
+        return f"OTP for {self.user.email} - {status_label} - Expires at {self.expires_at}"

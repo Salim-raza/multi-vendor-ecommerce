@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import CustomUser as User
+from .models import CustomUser as User, OTP
 from phonenumber_field.serializerfields import PhoneNumberField
 
 
@@ -19,6 +19,12 @@ class RegisterSerializer(serializers.ModelSerializer):
     agreedToTerms = serializers.BooleanField(
         source="agreed_to_terms"
     )
+    referral_code = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        max_length=32,
+    )
 
     class Meta:
         model = User
@@ -30,6 +36,7 @@ class RegisterSerializer(serializers.ModelSerializer):
             "password",
             "confirmPassword",
             "role",
+            "referral_code",
             "agreedToTerms",
         )
         extra_kwargs = {
@@ -69,6 +76,23 @@ class RegisterSerializer(serializers.ModelSerializer):
                 "agreedToTerms": "You must agree to the terms and conditions."
             })
 
+        role = attrs.get("role", User.Role.CUSTOMER)
+        raw_referral_code = attrs.get("referral_code")
+        referral_code = raw_referral_code.strip() if isinstance(raw_referral_code, str) else raw_referral_code
+
+        if role == User.Role.VENDOR:
+            if not referral_code:
+                raise serializers.ValidationError({
+                    "referral_code": "Referral code is required for vendor registration."
+                })
+            if User.objects.filter(referral_code=referral_code).exists():
+                raise serializers.ValidationError({
+                    "referral_code": "A user with this referral code already exists."
+                })
+            attrs["referral_code"] = referral_code
+        else:
+            attrs["referral_code"] = None
+
         return attrs
 
     def create(self, validated_data):
@@ -79,6 +103,7 @@ class RegisterSerializer(serializers.ModelSerializer):
             password=validated_data["password"],
             phone=validated_data.get("phone"),
             role=validated_data.get("role", User.Role.CUSTOMER),
+            referral_code=validated_data.get("referral_code"),
             agreed_to_terms=validated_data["agreed_to_terms"],
         )
 
@@ -92,10 +117,6 @@ class UserSerializer(serializers.ModelSerializer):
     )
     referralCode = serializers.CharField(
         source="referral_code",
-        read_only=True
-    )
-    deviceToken = serializers.CharField(
-        source="device_token",
         read_only=True
     )
     agreedToTerms = serializers.BooleanField(
@@ -124,7 +145,78 @@ class UserSerializer(serializers.ModelSerializer):
             "bio",
             "communicationPref",
             "referralCode",
-            "deviceToken",
             "agreedToTerms",
             "isEmailVerified",
         )
+
+
+class OTPSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OTP
+        fields = (
+            "id",
+            "user",
+            "code",
+            'attempts',
+            'created_at',
+            "expires_at",
+            "is_used",
+            "purpose"
+        )
+        read_only_fields = ("id", "user", "expires_at", "is_used", "purpose")
+        
+    def validate_code(self, value):
+        if not value.isdigit() or len(value) != 6:
+            raise serializers.ValidationError("OTP code must be a 6-digit number.")
+        return value
+
+
+class VerifyOTPSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    otp = serializers.CharField(max_length=6)
+
+    def validate_email(self, value):
+        return value.lower()
+
+    def validate_otp(self, value):
+        if not value.isdigit() or len(value) != 6:
+            raise serializers.ValidationError("OTP code must be a 6-digit number.")
+        return value
+
+
+class LoginSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    password = serializers.CharField(
+        write_only=True,
+        trim_whitespace=False,
+    )
+
+    def validate_email(self, value):
+        return value.lower()
+    
+    
+class ChangePasswordSerializer(serializers.Serializer):
+    old_password = serializers.CharField(
+        write_only=True,
+        trim_whitespace=False,
+    )
+    new_password = serializers.CharField(
+        write_only=True,
+        trim_whitespace=False,
+    )
+
+    def validate(self, attrs):
+        old_password = attrs.get("old_password")
+        new_password = attrs.get("new_password")
+
+        if old_password == new_password:
+            raise serializers.ValidationError({
+                "new_password": "New password must be different from the old password."
+            })
+
+        return attrs
+    
+    def update(self, instance, validated_data):
+        instance.set_password(self.validated_data["new_password"])
+        instance.save()
+        return instance

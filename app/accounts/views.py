@@ -1,4 +1,4 @@
-from .serializers import LoginSerializer, RegisterSerializer, VerifyOTPSerializer, ChangePasswordSerializer
+from .serializers import LoginSerializer, RegisterSerializer, VerifyOTPSerializer, ChangePasswordSerializer, SendOTPSerializer, ResetPasswordSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.authentication import authenticate
@@ -186,11 +186,118 @@ class LoginView(generics.GenericAPIView):
             status=status.HTTP_200_OK,
         )
 
-
-
+@extend_schema(tags=["Auth"])
 class ChangePasswordView(generics.UpdateAPIView):
     serializer_class = ChangePasswordSerializer
     permission_classes = [IsAuthenticated]
     
     def get_object(self):
         return self.request.user
+
+@extend_schema(tags=["Auth"])
+class SendOTPView(generics.GenericAPIView):
+    serializer_class = SendOTPSerializer
+    permission_classes = [AllowAny]
+
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        email = serializer.validated_data["email"]
+        user = User.objects.filter(email__iexact=email).first()
+
+        if user is None:
+            return Response(
+                {"error": "No user found with this email."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        otp_code = f"{secrets.randbelow(1000000):06d}"
+        OTP.objects.create(
+            user=user,
+            code=otp_code,
+            purpose="PASSWORD_RESET",
+            expires_at=timezone.now() + timedelta(minutes=5),
+        )
+        send_mail(
+            subject="Password Reset OTP",
+            message=(
+                f"Your password reset OTP is {otp_code}. "
+                "It will expire in 5 minutes."
+            ),
+            from_email=settings.EMAIL_HOST_USER,
+            recipient_list=[user.email],
+            fail_silently=False,
+        )
+
+        return Response(
+            {"message": "An OTP has been sent to your email."},
+            status=status.HTTP_200_OK,
+        )
+        
+        
+@extend_schema(tags=["Auth"])
+class ResetPasswordView(generics.GenericAPIView):
+    serializer_class = ResetPasswordSerializer
+    permission_classes = [AllowAny]
+    
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        email = serializer.validated_data["email"]
+        otp_code = serializer.validated_data["otp"]
+        new_password = serializer.validated_data["new_password"]
+
+        user = User.objects.filter(email__iexact=email).first()
+        if user is None:
+            return Response(
+                {"error": "Invalid email or OTP."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        otp_record = (
+            OTP.objects.filter(user=user, purpose="PASSWORD_RESET")
+            .order_by("-created_at")
+            .first()
+        )
+        if otp_record is None:
+            return Response(
+                {"error": "No OTP found for this email."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if otp_record.is_used:
+            return Response(
+                {"error": "This OTP has already been used."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        now = timezone.now()
+        if now >= otp_record.expires_at or now >= otp_record.created_at + timedelta(minutes=5):
+            return Response(
+                {"error": "OTP has expired."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if otp_record.code != otp_code:
+            otp_record.attempts += 1
+            otp_record.save(update_fields=["attempts"])
+            return Response(
+                {"error": "Invalid OTP."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            OTP.objects.filter(
+                user=user,
+                purpose="PASSWORD_RESET",
+                is_used=False,
+            ).update(is_used=True)
+            user.set_password(new_password)
+            user.save(update_fields=["password"])
+
+        return Response(
+            {"message": "Password reset successful. You can now log in with your new password."},
+            status=status.HTTP_200_OK,
+        )

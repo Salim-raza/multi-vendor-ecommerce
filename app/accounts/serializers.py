@@ -149,28 +149,6 @@ class UserSerializer(serializers.ModelSerializer):
             "isEmailVerified",
         )
 
-
-class OTPSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = OTP
-        fields = (
-            "id",
-            "user",
-            "code",
-            'attempts',
-            'created_at',
-            "expires_at",
-            "is_used",
-            "purpose"
-        )
-        read_only_fields = ("id", "user", "expires_at", "is_used", "purpose")
-        
-    def validate_code(self, value):
-        if not value.isdigit() or len(value) != 6:
-            raise serializers.ValidationError("OTP code must be a 6-digit number.")
-        return value
-
-
 class VerifyOTPSerializer(serializers.Serializer):
     email = serializers.EmailField()
     otp = serializers.CharField(max_length=6)
@@ -220,3 +198,28 @@ class ChangePasswordSerializer(serializers.Serializer):
         instance.set_password(self.validated_data["new_password"])
         instance.save()
         return instance
+    
+    
+class SendOTPSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+    def validate_email(self, value):
+        return value.lower()
+    
+    
+class ResetPasswordSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    otp = serializers.CharField(max_length=6)
+    new_password = serializers.CharField(
+        write_only=True,
+        trim_whitespace=False,
+    )
+
+    def validate_email(self, value):
+        return value.lower()
+
+    def validate_otp(self, value):
+        if not value.isdigit() or len(value) != 6:
+            raise serializers.ValidationError("OTP code must be a 6-digit number.")
+        return value
+    

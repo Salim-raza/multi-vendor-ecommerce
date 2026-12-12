@@ -110,11 +110,6 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 class UserSerializer(serializers.ModelSerializer):
     fullName = serializers.CharField(source="full_name", read_only=True)
-    avatarUrl = serializers.URLField(source="avatar_url", read_only=True)
-    communicationPref = serializers.CharField(
-        source="communication_pref",
-        read_only=True
-    )
     referralCode = serializers.CharField(
         source="referral_code",
         read_only=True
@@ -138,12 +133,9 @@ class UserSerializer(serializers.ModelSerializer):
             "phone",
             "role",
             "status",
-            "avatarUrl",
             "address",
-            "lat",
-            "lng",
             "bio",
-            "communicationPref",
+            'is_active',
             "referralCode",
             "agreedToTerms",
             "isEmailVerified",

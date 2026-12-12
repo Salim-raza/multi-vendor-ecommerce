@@ -29,14 +29,9 @@ class UserAdmin(BaseUserAdmin):
                 "fields": (
                     "full_name",
                     "phone",
-                    "avatar_url",
                     "address",
-                    "lat",
-                    "lng",
                     "bio",
-                    "communication_pref",
                     "referral_code",
-                    "device_token",
                 )
             },
         ),

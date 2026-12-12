@@ -56,11 +56,11 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
 
     class Meta:
         db_table = "users"
+        verbose_name = "User"
         ordering = ["-created_at"]
 
     def __str__(self) -> str:
         return f"{self.username} ({self.email})"
-
 
 
 class OTP(models.Model):

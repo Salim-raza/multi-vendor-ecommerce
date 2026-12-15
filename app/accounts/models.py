@@ -84,3 +84,21 @@ class OTP(models.Model):
     def __str__(self) -> str:
         status_label = "used" if self.is_used else "active"
         return f"OTP for {self.user.email} - {status_label} - Expires at {self.expires_at}"
+
+
+class Profile(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="profile",
+    )
+    avatar = models.ImageField(upload_to="profiles/", null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "profiles"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"Profile of {self.user.username}"

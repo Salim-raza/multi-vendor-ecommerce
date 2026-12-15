@@ -1,5 +1,5 @@
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
-from .models import CustomUser as User
+from .models import OTP, CustomUser as User, Profile
 from django.contrib import admin
 
 
@@ -79,3 +79,7 @@ class UserAdmin(BaseUserAdmin):
             },
         ),
     )
+
+
+admin.site.register(Profile)
+admin.site.register(OTP)
